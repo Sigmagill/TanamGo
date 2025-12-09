@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistem Rotasi Tanaman</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f3f4f6;
+        }
+
+        header {
+            background: #2d6a4f;
+            padding: 15px 20px;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        nav a {
+            margin-right: 15px;
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            opacity: 0.8;
+        }
+
+        nav a.enabled:hover {
+            opacity: 1;
+        }
+
+        nav a.disabled {
+            opacity: 0.3 !important;
+            cursor: not-allowed;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 900px;
+            margin: 30px auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            margin-top: 0;
+        }
+
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 10px;
+            margin-top: 8px;
+            margin-bottom: 15px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        button {
+            padding: 10px 18px;
+            background: #40916c;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #2d6a4f;
+        }
+
+        .status-box {
+            background: #e8f5e9;
+            padding: 10px;
+            border-left: 5px solid #2d6a4f;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>Sistem Rotasi Tanaman</h1>
+        <nav>
+            <a id="nav-input" href="#" class="enabled" onclick="show('input')">Input Tanaman</a>
+            <a id="nav-analisis" href="#" class="disabled" onclick="show('analisis')">Analisis</a>
+            <a id="nav-rekom" href="#" class="disabled" onclick="show('rekom')">Rekomendasi</a>
+            <a id="nav-simulasi" href="#" class="disabled" onclick="show('simulasi')">Simulasi</a>
+        </nav>
+    </header>
+
+    <div class="container" id="content"></div>
+
+    <script>
+        let sudahInput = false;
+        let baseURL = "http://localhost:8080";
+        let lastInput = null;
+
+        function updateMenu() {
+            document.getElementById("nav-analisis").className = sudahInput ? "enabled" : "disabled";
+            document.getElementById("nav-rekom").className = sudahInput ? "enabled" : "disabled";
+            document.getElementById("nav-simulasi").className = sudahInput ? "enabled" : "disabled";
+        }
+
+        function show(section) {
+            const c = document.getElementById('content');
+            let statusHTML = lastInput ? `<div class='status-box'><b>Data Input Terakhir:</b><br>Tanaman: ${lastInput.nama} | Lahan: ${lastInput.lahan} | Umur: ${lastInput.umur_hari} hari</div>` : "";
+
+            if (!sudahInput && section !== 'input') {
+                alert("Silakan input data tanaman terlebih dahulu!");
+                return;
+            }
+
+            if (section === 'input') {
+                c.innerHTML = `
+            <h2>Input Tanaman</h2>
+            <label>Nama Tanaman</label>
+            <input id="nama" />
+            <label>Lahan</label>
+            <input id="lahan" />
+            <label>Umur Hari</label>
+            <input id="umur" type="number" />
+            <label>Jenis Lahan</label>
+            <select id="jenis">
+                <option value="">-- Pilih Jenis Lahan --</option>
+                <option value="Lahan Basah">Lahan Basah</option>
+                <option value="Lahan Kering">Lahan Kering</option>
+                <option value="Lahan Berpasir">Lahan Berpasir</option>
+                <option value="Lahan Berlempung">Lahan Berlempung</option>
+                <option value="Lahan Gambut">Lahan Gambut</option>
+                <option value="Lahan Humus">Lahan Humus</option>
+            </select>
+            <label>Kondisi Tanah</label>
+            <select id="kondisi">
+                <option value="">-- Pilih Kondisi Tanah --</option>
+                <option value="Subur">Subur</option>
+                <option value="Sedang">Sedang</option>
+                <option value="Kering">Kering</option>
+                <option value="Lembab">Lembab</option>
+            </select>
+            <button onclick="kirimInput()">Kirim</button>
+            <div id="output"></div>
+        `;
+            }
+            else if (section === 'analisis') {
+                c.innerHTML = statusHTML + `<h2>Analisis Data</h2><button onclick="runAnalisis()">Jalankan Analisis</button><div id="output"></div>`;
+            }
+            else if (section === 'rekom') {
+                c.innerHTML = statusHTML + `<h2>Rekomendasi Tanaman</h2><button onclick="runRekom()">Dapatkan Rekomendasi</button><div id="output"></div>`;
+            }
+            else if (section === 'simulasi') {
+                c.innerHTML = statusHTML + `<h2>Simulasi Rotasi</h2><button onclick="runSim()">Jalankan Simulasi</button><div id="output"></div>`;
+            }
+        }
+
+        // ===== Input Tanaman =====
+        async function kirimInput() {
+            const dataKirim = {
+                nama: document.getElementById('nama').value,
+                lahan: document.getElementById('lahan').value,
+                umur_hari: Number(document.getElementById('umur').value),
+                jenis_lahan: document.getElementById('jenis').value,
+                kondisi_tanah: document.getElementById('kondisi').value,
+            };
+
+            if (!dataKirim.nama || !dataKirim.lahan || !dataKirim.jenis_lahan || !dataKirim.kondisi_tanah) {
+                alert("Silakan isi semua data tanaman!");
+                return;
+            }
+
+            try {
+                const res = await fetch(baseURL + "/api/input", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(dataKirim)
+                });
+                if (!res.ok) { alert("Gagal mengirim data!"); return; }
+
+                const result = await res.json();
+
+                document.getElementById('output').innerHTML = `
+            <div style="padding:10px; background:#e8f5e9; border-left:5px solid #2d6a4f; border-radius:5px;">
+                <b>Status:</b> ${result.status}<br>
+                <b>Pesan:</b> ${result.message}<br><br>
+                <b>Data Tanaman:</b><br>
+                Nama: ${result.data.nama}<br>
+                Lahan: ${result.data.lahan}<br>
+                Umur Hari: ${result.data.umur_hari}<br>
+                Jenis Lahan: ${result.data.jenis_lahan}<br>
+                Kondisi Tanah: ${result.data.kondisi_tanah}
+            </div>
+        `;
+
+                sudahInput = true;
+                lastInput = result.data;
+                updateMenu();
+
+            } catch (err) { console.error(err); alert("Terjadi kesalahan saat mengirim data!"); }
+        }
+
+        // ===== Analisis =====
+        async function runAnalisis() {
+            try {
+                // Pastikan lastInput sudah ada
+                if (!lastInput) {
+                    alert("Silakan input data tanaman terlebih dahulu!");
+                    return;
+                }
+
+                const res = await fetch(baseURL + "/api/analisis", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        nama: lastInput.nama,
+                        lahan: lastInput.lahan,
+                        jenis_lahan: lastInput.jenis_lahan
+                    })
+                });
+
+                if (!res.ok) throw new Error("Gagal mengambil data analisis");
+
+                const data = await res.json();
+
+                // Tampilkan output ramah baca
+                document.getElementById('output').innerHTML = `
+            <div style="padding:10px; background:#fff3cd; border-left:5px solid #ffec99; border-radius:5px;">
+                <b>Kesesuaian:</b> ${data.hasil.Kesesuaian}<br>
+                <b>Alasan:</b> ${data.hasil.Alasan || '-'}<br><br>
+                <b>Detail Karakteristik Lahan:</b><br>
+                Jenis Lahan: ${data.hasil.Karakteristik.jenis_lahan || '-'}<br>
+                pH Min: ${data.hasil.Karakteristik.pH_min || '-'}, pH Max: ${data.hasil.Karakteristik.pH_max || '-'}<br>
+                Drainase: ${data.hasil.Karakteristik.drainase || '-'}<br>
+                Kesuburan: ${data.hasil.Karakteristik.kesuburan || '-'}<br>
+                Rekomendasi: ${data.hasil.Karakteristik.rekomendasi || '-'}
+            </div>
+        `;
+            } catch (err) {
+                console.error(err);
+                alert("Terjadi kesalahan saat analisis!");
+            }
+        }
+
+        // ===== Rekomendasi =====
+        async function runRekom() {
+            try {
+                const tanaman = lastInput.nama;
+                const res = await fetch(`${baseURL}/api/rekomendasi?tanaman=${encodeURIComponent(tanaman)}`, { method: "GET" });
+                if (!res.ok) throw new Error("Gagal mengambil data rekomendasi");
+
+                const data = await res.json();
+                document.getElementById('output').innerHTML = `
+            <div style="padding:10px; background:#e0f7fa; border-left:5px solid #00bcd4; border-radius:5px;">
+                <b>Tanaman Awal:</b> ${data.tanaman_sekarang}<br>
+                <b>Tanaman Rekomendasi Selanjutnya:</b> ${data.rekomendasi.length > 0 ? data.rekomendasi[0].nama : '-'}<br>
+                <b>Alasan:</b> ${data.alasan || '-'}
+            </div>
+        `;
+            } catch (err) { console.error(err); alert("Terjadi kesalahan saat mengambil rekomendasi!"); }
+        }
+
+        // ===== Simulasi =====
+        async function runSim() {
+            try {
+                if (!lastInput) {
+                    alert("Silakan input data tanaman terlebih dahulu!");
+                    return;
+                }
+
+                const tanaman = lastInput.nama;
+                const jenis_lahan = lastInput.jenis_lahan;
+
+                const res = await fetch(`${baseURL}/api/simulasi?tanaman=${encodeURIComponent(tanaman)}&jenis_lahan=${encodeURIComponent(jenis_lahan)}`, {
+                    method: "GET"
+                });
+
+                if (!res.ok) throw new Error("Gagal mengambil data simulasi");
+
+                const data = await res.json();
+
+                document.getElementById('output').innerHTML = `
+            <div style="padding:10px; background:#f0f0f0; border-left:5px solid #6c757d; border-radius:5px;">
+                <b>Tanaman Saat Ini:</b> ${data.tanaman_sekarang.nama}<br>
+                <b>Lahan:</b> ${data.tanaman_sekarang.jenis_lahan}<br>
+                <b>Rotasi Berikutnya:</b> ${data.rotasi_berikutnya}<br>
+                <b>Total Umur Rotasi:</b> ${data.total_umur_hari} hari
+            </div>
+        `;
+            } catch (err) {
+                console.error(err);
+                alert("Terjadi kesalahan saat simulasi!");
+            }
+        }
+
+        // Tampilkan halaman Input saat load
+        show('input');
+    </script>
+</body>
+
+</html>
